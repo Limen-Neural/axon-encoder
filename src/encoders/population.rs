@@ -78,23 +78,37 @@ impl PopulationEncoder {
         input_range: (f32, f32),
         tuning_width: f32,
     ) -> Result<Self, EncoderError> {
+        Self::validate_num_neurons(num_neurons)?;
+        Self::validate_input_range(input_range)?;
+        Self::validate_tuning_width(tuning_width)?;
+        Ok(Self {
+            num_neurons,
+            input_range,
+            tuning_width,
+        })
+    }
+
+    fn validate_num_neurons(num_neurons: usize) -> Result<(), EncoderError> {
         if num_neurons == 0 {
             return Err(EncoderError::CountMustBePositive {
                 parameter: "num_neurons",
             });
         }
         crate::error::validate_channel_count(num_neurons)?;
-        crate::error::validate_range_f32_span("input_range", input_range)?;
+        Ok(())
+    }
+
+    fn validate_input_range(input_range: (f32, f32)) -> Result<(), EncoderError> {
+        crate::error::validate_range_f32_span("input_range", input_range)
+    }
+
+    fn validate_tuning_width(tuning_width: f32) -> Result<(), EncoderError> {
         if !tuning_width.is_finite() || tuning_width <= 0.0 {
             return Err(EncoderError::NonPositiveOrNonFinite {
                 parameter: "tuning_width",
             });
         }
-        Ok(Self {
-            num_neurons,
-            input_range,
-            tuning_width,
-        })
+        Ok(())
     }
 
     /// Returns the number of neurons in the population
