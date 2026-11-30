@@ -101,6 +101,23 @@ impl PopulationEncoder {
     pub fn num_neurons(&self) -> usize {
         self.num_neurons
     }
+
+    fn preferred_value(&self, neuron_index: usize) -> f32 {
+        let range_span = self.input_range.1 - self.input_range.0;
+        if self.num_neurons == 1 || neuron_index == 0 {
+            self.input_range.0
+        } else if neuron_index == self.num_neurons - 1 {
+            self.input_range.1
+        } else {
+            self.input_range.0 + (neuron_index as f32 / (self.num_neurons - 1) as f32) * range_span
+        }
+    }
+
+    fn gaussian_response(input: f32, preferred_value: f32, tuning_width: f32) -> f32 {
+        let distance = (input - preferred_value).abs();
+        // Gaussian-like response curve
+        (-(distance * distance) / (2.0 * tuning_width * tuning_width)).exp()
+    }
 }
 
 impl PopulationCore for PopulationEncoder {
@@ -122,18 +139,8 @@ impl PopulationCore for PopulationEncoder {
         neuron_index: usize,
         tuning_width: f32,
     ) -> f32 {
-        let range_span = self.input_range.1 - self.input_range.0;
-        let preferred_value = if self.num_neurons == 1 || neuron_index == 0 {
-            self.input_range.0
-        } else if neuron_index == self.num_neurons - 1 {
-            self.input_range.1
-        } else {
-            self.input_range.0 + (neuron_index as f32 / (self.num_neurons - 1) as f32) * range_span
-        };
-
-        let distance = (input - preferred_value).abs();
-        // Gaussian-like response curve
-        (-(distance * distance) / (2.0 * tuning_width * tuning_width)).exp()
+        let preferred_value = self.preferred_value(neuron_index);
+        Self::gaussian_response(input, preferred_value, tuning_width)
     }
 }
 
