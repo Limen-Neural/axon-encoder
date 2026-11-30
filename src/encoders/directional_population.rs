@@ -118,6 +118,22 @@ impl DirectionalPopulationEncoder {
     fn preferred_angle(&self, neuron_index: usize) -> f32 {
         neuron_index as f32 * std::f32::consts::TAU / self.num_neurons as f32
     }
+
+    fn signed_circular_delta(input: f32, preferred_angle: f32) -> f32 {
+        let wrapped = (input - preferred_angle).rem_euclid(std::f32::consts::TAU);
+        if wrapped <= std::f32::consts::PI {
+            wrapped
+        } else {
+            wrapped - std::f32::consts::TAU
+        }
+    }
+
+    fn von_mises_response(circular_delta: f32, tuning_width: f32) -> f32 {
+        // cos(delta) - 1 catastrophically rounds to zero for small offsets.
+        // The half-angle identity keeps narrow tuning curves selective there.
+        let sin_half_delta = (circular_delta * 0.5).sin();
+        (-2.0 * sin_half_delta * sin_half_delta / (tuning_width * tuning_width)).exp()
+    }
 }
 
 impl PopulationCore for DirectionalPopulationEncoder {
@@ -140,16 +156,8 @@ impl PopulationCore for DirectionalPopulationEncoder {
         tuning_width: f32,
     ) -> f32 {
         let preferred_angle = self.preferred_angle(neuron_index);
-        let wrapped = (input - preferred_angle).rem_euclid(std::f32::consts::TAU);
-        let circular_delta = if wrapped <= std::f32::consts::PI {
-            wrapped
-        } else {
-            wrapped - std::f32::consts::TAU
-        };
-        // cos(delta) - 1 catastrophically rounds to zero for small offsets.
-        // The half-angle identity keeps narrow tuning curves selective there.
-        let sin_half_delta = (circular_delta * 0.5).sin();
-        (-2.0 * sin_half_delta * sin_half_delta / (tuning_width * tuning_width)).exp()
+        let circular_delta = Self::signed_circular_delta(input, preferred_angle);
+        Self::von_mises_response(circular_delta, tuning_width)
     }
 }
 
