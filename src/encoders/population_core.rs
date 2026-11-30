@@ -56,6 +56,48 @@ pub(crate) trait PopulationCore {
         base_width
     }
 
+    fn validate_spike_channel_count(&self, input_channels: usize, num_neurons: usize) {
+        let spike_channels = input_channels
+            .checked_mul(num_neurons)
+            .unwrap_or_else(|| panic!("{} channel count overflow", self.encoder_kind()));
+        assert!(
+            spike_channels <= crate::error::MAX_SPIKE_CHANNELS,
+            "{} channel count exceeds u16 channel-ID space",
+            self.encoder_kind()
+        );
+    }
+
+    fn sampling_parameters(&self, sensitivity_scale: f32) -> Option<(f32, f32)> {
+        if !sensitivity_scale.is_finite() || sensitivity_scale <= 0.0 {
+            return None;
+        }
+        Some((
+            self.effective_tuning_width(sensitivity_scale),
+            sensitivity_scale.min(1.0),
+        ))
+    }
+
+    fn encode_channel_into<S: SpikeSink + ?Sized, R: rand::Rng + ?Sized>(
+        &mut self,
+        input_channel: usize,
+        value: f32,
+        tuning_width: f32,
+        rate_gain: f32,
+        context: &mut PopulationEncodeContext<'_, R>,
+        sink: &mut S,
+    ) {
+        let num_neurons = self.num_neurons();
+        let channel_base = input_channel * num_neurons;
+        for i in 0..num_neurons {
+            let channel = u16::try_from(channel_base + i)
+                .expect("population channel count was validated above");
+            let rate = self.get_rate_with_tuning_width(value, i, tuning_width) * rate_gain;
+            if crate::rng::gen_unit_f32_with_rng(&mut *context.rng) < rate {
+                sink.push(SpikeEvent::at_step_start(channel, true));
+            }
+        }
+    }
+
     /// Spike-emitting core shared by every returning and sink-based path.
     fn encode_with_context_into<S: SpikeSink + ?Sized, R: rand::Rng + ?Sized>(
         &mut self,
@@ -64,35 +106,18 @@ pub(crate) trait PopulationCore {
         sink: &mut S,
     ) {
         let num_neurons = self.num_neurons();
-        let spike_channels = input
-            .len()
-            .checked_mul(num_neurons)
-            .unwrap_or_else(|| panic!("{} channel count overflow", self.encoder_kind()));
-        assert!(
-            spike_channels <= crate::error::MAX_SPIKE_CHANNELS,
-            "{} channel count exceeds u16 channel-ID space",
-            self.encoder_kind()
-        );
+        self.validate_spike_channel_count(input.len(), num_neurons);
 
         // Zero/negative/non-finite sensitivity fully suppresses population responses.
-        if !context.sensitivity_scale.is_finite() || context.sensitivity_scale <= 0.0 {
+        let Some((tuning_width, rate_gain)) = self.sampling_parameters(context.sensitivity_scale)
+        else {
             return;
-        }
-        let tuning_width = self.effective_tuning_width(context.sensitivity_scale);
+        };
         // Scales > 1 narrow the width above; scales in (0, 1) only reduce rate
         // so small positive gains never produce near-universal firing.
-        let rate_gain = context.sensitivity_scale.min(1.0);
 
         for (input_channel, &value) in input.iter().enumerate() {
-            let channel_base = input_channel * num_neurons;
-            for i in 0..num_neurons {
-                let channel = u16::try_from(channel_base + i)
-                    .expect("population channel count was validated above");
-                let rate = self.get_rate_with_tuning_width(value, i, tuning_width) * rate_gain;
-                if crate::rng::gen_unit_f32_with_rng(&mut *context.rng) < rate {
-                    sink.push(SpikeEvent::at_step_start(channel, true));
-                }
-            }
+            self.encode_channel_into(input_channel, value, tuning_width, rate_gain, context, sink);
         }
     }
 
