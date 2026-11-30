@@ -69,21 +69,31 @@ impl DirectionalPopulationEncoder {
     /// `tuning_width` is the von Mises width in radians (its small-angle
     /// Gaussian-equivalent width).
     pub fn try_new(num_neurons: usize, tuning_width: f32) -> Result<Self, EncoderError> {
+        Self::validate_num_neurons(num_neurons)?;
+        Self::validate_tuning_width(tuning_width)?;
+        Ok(Self {
+            num_neurons,
+            tuning_width,
+        })
+    }
+
+    fn validate_num_neurons(num_neurons: usize) -> Result<(), EncoderError> {
         if num_neurons == 0 {
             return Err(EncoderError::CountMustBePositive {
                 parameter: "num_neurons",
             });
         }
         crate::error::validate_channel_count(num_neurons)?;
+        Ok(())
+    }
+
+    fn validate_tuning_width(tuning_width: f32) -> Result<(), EncoderError> {
         if !tuning_width.is_finite() || tuning_width <= 0.0 {
             return Err(EncoderError::NonPositiveOrNonFinite {
                 parameter: "tuning_width",
             });
         }
-        Ok(Self {
-            num_neurons,
-            tuning_width,
-        })
+        Ok(())
     }
 
     /// Returns the number of direction-tuned neurons per input channel.
