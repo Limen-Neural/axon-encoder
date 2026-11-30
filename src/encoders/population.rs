@@ -184,6 +184,27 @@ mod tests {
     use crate::ModulatedEncoder;
     use crate::encoders::population_core::PopulationCore;
 
+    fn assert_pooled_center_of_mass(
+        encoder: &PopulationEncoder,
+        preferred: &[f64],
+        input: f32,
+        bound: f64,
+    ) {
+        let rates: Vec<f64> = (0..10)
+            .map(|i| encoder.get_rate_with_tuning_width(input, i, 10.0) as f64)
+            .collect();
+        let decoded = preferred
+            .iter()
+            .zip(&rates)
+            .map(|(value, rate)| value * rate)
+            .sum::<f64>()
+            / rates.iter().sum::<f64>();
+        assert!(
+            (decoded - input as f64).abs() <= bound,
+            "input {input}: pooled CoM {decoded} exceeds error bound {bound}"
+        );
+    }
+
     #[test]
     fn seeded_encode_with_rng_is_reproducible() {
         use rand::SeedableRng;
@@ -250,19 +271,7 @@ mod tests {
             (75.0, 0.1),
             (100.0, 5.0),
         ] {
-            let rates: Vec<f64> = (0..10)
-                .map(|i| encoder.get_rate_with_tuning_width(input, i, 10.0) as f64)
-                .collect();
-            let decoded = preferred
-                .iter()
-                .zip(&rates)
-                .map(|(value, rate)| value * rate)
-                .sum::<f64>()
-                / rates.iter().sum::<f64>();
-            assert!(
-                (decoded - input as f64).abs() <= bound,
-                "input {input}: pooled CoM {decoded} exceeds error bound {bound}"
-            );
+            assert_pooled_center_of_mass(&encoder, &preferred, input, bound);
         }
 
         assert_eq!(encoder.get_rate_with_tuning_width(0.0, 0, 10.0), 1.0);
