@@ -211,6 +211,23 @@ mod tests {
         );
     }
 
+    fn assert_emitted_spikes_reconstruct(encoder: &mut PopulationEncoder, input: f32, bound: f64) {
+        let mut weighted_sum = 0.0_f64;
+        let mut spike_count = 0usize;
+        for _ in 0..5_000 {
+            for spike in encoder.encode(&[input]).spikes {
+                weighted_sum += spike.channel as f64 * 100.0 / 9.0;
+                spike_count += 1;
+            }
+        }
+        assert!(spike_count > 0);
+        let decoded = weighted_sum / spike_count as f64;
+        assert!(
+            (decoded - input as f64).abs() <= bound,
+            "input {input}: spike CoM {decoded} exceeds error bound {bound}"
+        );
+    }
+
     #[test]
     fn seeded_encode_with_rng_is_reproducible() {
         use rand::SeedableRng;
@@ -316,20 +333,7 @@ mod tests {
             (75.0, 1.0),
             (100.0, 6.5),
         ] {
-            let mut weighted_sum = 0.0_f64;
-            let mut spike_count = 0usize;
-            for _ in 0..5_000 {
-                for spike in encoder.encode(&[input]).spikes {
-                    weighted_sum += spike.channel as f64 * 100.0 / 9.0;
-                    spike_count += 1;
-                }
-            }
-            assert!(spike_count > 0);
-            let decoded = weighted_sum / spike_count as f64;
-            assert!(
-                (decoded - input as f64).abs() <= bound,
-                "input {input}: spike CoM {decoded} exceeds error bound {bound}"
-            );
+            assert_emitted_spikes_reconstruct(&mut encoder, input, bound);
         }
     }
 
@@ -565,31 +569,35 @@ mod property_tests {
         assert_unique_channel_spikes(&out.spikes, n_neurons);
     }
 
+    fn assert_population_trial_silence_and_spike_bounds(trial: usize, rng: &mut StdRng) {
+        let mut encoder = sample_valid_encoder(rng);
+        let n_neurons = encoder.num_neurons();
+        let sensitivity = sample_gain_scale(rng);
+
+        let empty = encoder.encode_with_sensitivity_scale(&[], sensitivity);
+        assert!(
+            empty.spikes.is_empty(),
+            "trial {trial}: empty input must silence"
+        );
+
+        let value = sample_input_value(rng, (0.0, 100.0));
+        let out = encoder.encode_with_sensitivity_scale(&[value], sensitivity);
+
+        if scale_is_inactive(sensitivity) {
+            assert!(
+                out.spikes.is_empty(),
+                "trial {trial}: inactive sensitivity={sensitivity:?} must silence"
+            );
+            return;
+        }
+        assert_active_population_spikes(trial, &out, n_neurons);
+    }
+
     #[test]
     fn prop_population_silence_and_spike_bounds() {
         let mut rng = StdRng::seed_from_u64(SEED);
         for trial in 0..TRIALS {
-            let mut encoder = sample_valid_encoder(&mut rng);
-            let n_neurons = encoder.num_neurons();
-            let sensitivity = sample_gain_scale(&mut rng);
-
-            let empty = encoder.encode_with_sensitivity_scale(&[], sensitivity);
-            assert!(
-                empty.spikes.is_empty(),
-                "trial {trial}: empty input must silence"
-            );
-
-            let value = sample_input_value(&mut rng, (0.0, 100.0));
-            let out = encoder.encode_with_sensitivity_scale(&[value], sensitivity);
-
-            if scale_is_inactive(sensitivity) {
-                assert!(
-                    out.spikes.is_empty(),
-                    "trial {trial}: inactive sensitivity={sensitivity:?} must silence"
-                );
-                continue;
-            }
-            assert_active_population_spikes(trial, &out, n_neurons);
+            assert_population_trial_silence_and_spike_bounds(trial, &mut rng);
         }
     }
 
