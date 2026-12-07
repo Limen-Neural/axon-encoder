@@ -7,22 +7,25 @@
 
 use crate::prelude::*;
 
-/// Mutable draw state and modulation for one population-encoding call.
-///
-/// Grouping these two inputs keeps the shared sink path small without putting
-/// either object in the stateless encoder itself.
+/// Sensitivity and RNG for one population encoding call.
 pub(crate) struct PopulationEncodeContext<'a, R: rand::Rng + ?Sized> {
     sensitivity_scale: f32,
     rng: &'a mut R,
 }
 
 impl<'a, R: rand::Rng + ?Sized> PopulationEncodeContext<'a, R> {
-    pub(crate) fn new(sensitivity_scale: f32, rng: &'a mut R) -> Self {
+    fn new(sensitivity_scale: f32, rng: &'a mut R) -> Self {
         Self {
             sensitivity_scale,
             rng,
         }
     }
+}
+
+/// Effective tuning parameters for active sampling.
+pub(crate) struct PopulationSampling {
+    tuning_width: f32,
+    rate_gain: f32,
 }
 
 /// Crate-internal tuning model shared by population-style encoders.
@@ -67,58 +70,59 @@ pub(crate) trait PopulationCore {
         );
     }
 
-    fn sampling_parameters(&self, sensitivity_scale: f32) -> Option<(f32, f32)> {
+    fn sampling_parameters(&self, sensitivity_scale: f32) -> Option<PopulationSampling> {
         if !sensitivity_scale.is_finite() || sensitivity_scale <= 0.0 {
             return None;
         }
-        Some((
-            self.effective_tuning_width(sensitivity_scale),
-            sensitivity_scale.min(1.0),
-        ))
-    }
-
-    fn encode_channel_into<S: SpikeSink + ?Sized, R: rand::Rng + ?Sized>(
-        &mut self,
-        input_channel: usize,
-        value: f32,
-        tuning_width: f32,
-        rate_gain: f32,
-        context: &mut PopulationEncodeContext<'_, R>,
-        sink: &mut S,
-    ) {
-        let num_neurons = self.num_neurons();
-        let channel_base = input_channel * num_neurons;
-        for i in 0..num_neurons {
-            let channel = u16::try_from(channel_base + i)
-                .expect("population channel count was validated above");
-            let rate = self.get_rate_with_tuning_width(value, i, tuning_width) * rate_gain;
-            if crate::rng::gen_unit_f32_with_rng(&mut *context.rng) < rate {
-                sink.push(SpikeEvent::at_step_start(channel, true));
-            }
-        }
+        Some(PopulationSampling {
+            tuning_width: self.effective_tuning_width(sensitivity_scale),
+            rate_gain: sensitivity_scale.min(1.0),
+        })
     }
 
     /// Spike-emitting core shared by every returning and sink-based path.
-    fn encode_with_context_into<S: SpikeSink + ?Sized, R: rand::Rng + ?Sized>(
+    fn encode_with_rng_into<S: SpikeSink + ?Sized, R: rand::Rng + ?Sized>(
         &mut self,
         input: &[f32],
-        context: &mut PopulationEncodeContext<'_, R>,
+        context: PopulationEncodeContext<'_, R>,
         sink: &mut S,
     ) {
         let num_neurons = self.num_neurons();
         self.validate_spike_channel_count(input.len(), num_neurons);
 
         // Zero/negative/non-finite sensitivity fully suppresses population responses.
-        let Some((tuning_width, rate_gain)) = self.sampling_parameters(context.sensitivity_scale)
-        else {
+        let Some(sampling) = self.sampling_parameters(context.sensitivity_scale) else {
             return;
         };
         // Scales > 1 narrow the width above; scales in (0, 1) only reduce rate
         // so small positive gains never produce near-universal firing.
 
         for (input_channel, &value) in input.iter().enumerate() {
-            self.encode_channel_into(input_channel, value, tuning_width, rate_gain, context, sink);
+            let channel_base = input_channel * num_neurons;
+            for neuron_index in 0..num_neurons {
+                let channel = u16::try_from(channel_base + neuron_index)
+                    .expect("population channel count was validated above");
+                let rate =
+                    self.get_rate_with_tuning_width(value, neuron_index, sampling.tuning_width)
+                        * sampling.rate_gain;
+                if crate::rng::gen_unit_f32_with_rng(&mut *context.rng) < rate {
+                    sink.push(SpikeEvent::at_step_start(channel, true));
+                }
+            }
         }
+    }
+
+    fn encode_with_scale_into(
+        &mut self,
+        input: &[f32],
+        sensitivity_scale: f32,
+        sink: &mut dyn SpikeSink,
+    ) {
+        crate::sink::through_chunks(sink, |sink| {
+            let mut rng = rand::rng();
+            let context = PopulationEncodeContext::new(sensitivity_scale, &mut rng);
+            self.encode_with_rng_into(input, context, sink);
+        });
     }
 
     /// Encodes through the thread-local RNG with an explicit sensitivity scale.
@@ -127,11 +131,10 @@ pub(crate) trait PopulationCore {
         input: &[f32],
         sensitivity_scale: f32,
     ) -> EncodedOutput {
-        let mut output = EncodedOutput::new();
-        let mut rng = rand::rng();
-        let mut context = PopulationEncodeContext::new(sensitivity_scale, &mut rng);
-        self.encode_with_context_into(input, &mut context, &mut output.spikes);
-        output
+        self.encode_to_output(
+            input,
+            PopulationEncodeContext::new(sensitivity_scale, &mut rand::rng()),
+        )
     }
 
     /// Encodes with a caller-supplied RNG and no sensitivity modulation.
@@ -140,9 +143,16 @@ pub(crate) trait PopulationCore {
         input: &[f32],
         rng: &mut R,
     ) -> EncodedOutput {
+        self.encode_to_output(input, PopulationEncodeContext::new(1.0, rng))
+    }
+
+    fn encode_to_output<R: rand::Rng + ?Sized>(
+        &mut self,
+        input: &[f32],
+        context: PopulationEncodeContext<'_, R>,
+    ) -> EncodedOutput {
         let mut output = EncodedOutput::new();
-        let mut context = PopulationEncodeContext::new(1.0, rng);
-        self.encode_with_context_into(input, &mut context, &mut output.spikes);
+        self.encode_with_rng_into(input, context, &mut output.spikes);
         output
     }
 }
@@ -192,16 +202,9 @@ macro_rules! impl_population_encoder_api {
             }
 
             fn encode_into(&mut self, input: &[f32], sink: &mut dyn $crate::sink::SpikeSink) {
-                $crate::sink::through_chunks(sink, |sink| {
-                    let mut rng = rand::rng();
-                    let mut context =
-                        $crate::encoders::population_core::PopulationEncodeContext::new(
-                            1.0, &mut rng,
-                        );
-                    <Self as $crate::encoders::population_core::PopulationCore>::encode_with_context_into(
-                        self, input, &mut context, sink,
-                    )
-                });
+                <Self as $crate::encoders::population_core::PopulationCore>::encode_with_scale_into(
+                    self, input, 1.0, sink,
+                );
             }
 
             fn encode_step_into(&mut self, input: &[f32], sink: &mut dyn $crate::sink::SpikeSink) {
@@ -243,18 +246,9 @@ macro_rules! impl_population_encoder_api {
                 gains: $crate::modulators::EncodingGains,
                 sink: &mut dyn $crate::sink::SpikeSink,
             ) {
-                let sensitivity_scale = gains.sanitize().sensitivity_scale;
-                $crate::sink::through_chunks(sink, |sink| {
-                    let mut rng = rand::rng();
-                    let mut context =
-                        $crate::encoders::population_core::PopulationEncodeContext::new(
-                            sensitivity_scale,
-                            &mut rng,
-                        );
-                    <Self as $crate::encoders::population_core::PopulationCore>::encode_with_context_into(
-                        self, input, &mut context, sink,
-                    )
-                });
+                <Self as $crate::encoders::population_core::PopulationCore>::encode_with_scale_into(
+                    self, input, gains.sanitize().sensitivity_scale, sink,
+                );
             }
 
             fn encode_step_with_gains_into(

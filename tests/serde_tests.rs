@@ -52,13 +52,6 @@ fn test_serde_encoders_and_state() {
     let deserialized_pop: PopulationEncoder = serde_json::from_str(&serialized_pop).unwrap();
     assert_eq!(pop_encoder, deserialized_pop);
 
-    // 8b. Test DirectionalPopulationEncoder
-    let directional_encoder = DirectionalPopulationEncoder::new(8, 0.35);
-    let serialized_directional = serde_json::to_string(&directional_encoder).unwrap();
-    let deserialized_directional: DirectionalPopulationEncoder =
-        serde_json::from_str(&serialized_directional).unwrap();
-    assert_eq!(directional_encoder, deserialized_directional);
-
     // 9. Test PredictiveEncoder
     let pred_encoder =
         PredictiveEncoder::new(10, vec![(1.0, 1), (2.0, 2)], 2).expect("valid PredictiveEncoder");
@@ -72,7 +65,21 @@ fn test_serde_encoders_and_state() {
     let deserialized_temp: TemporalEncoder = serde_json::from_str(&serialized_temp).unwrap();
     assert_eq!(temp_encoder, deserialized_temp);
 
-    // 11. Test GainCurve and modulation config types
+    // 12. Test LatencyEncoder
+    let latency_encoder = LatencyEncoder::new(12, (0.0, 1.0));
+    let serialized_latency = serde_json::to_string(&latency_encoder).unwrap();
+    let deserialized_latency: LatencyEncoder = serde_json::from_str(&serialized_latency).unwrap();
+    assert_eq!(latency_encoder, deserialized_latency);
+
+    // 13. Test PhaseEncoder
+    let phase_encoder = PhaseEncoder::new(8, (0.0, 1.0));
+    let serialized_phase = serde_json::to_string(&phase_encoder).unwrap();
+    let deserialized_phase: PhaseEncoder = serde_json::from_str(&serialized_phase).unwrap();
+    assert_eq!(phase_encoder, deserialized_phase);
+}
+
+#[test]
+fn test_serde_modulation_config() {
     let gain_curve = GainCurve::new((0.0, 1.0), (0.5, 2.0));
     let serialized_curve = serde_json::to_string(&gain_curve).unwrap();
     let deserialized_curve: GainCurve = serde_json::from_str(&serialized_curve).unwrap();
@@ -122,17 +129,15 @@ fn test_serde_encoders_and_state() {
         neuromodulator_gain_curves,
         deserialized_neuromodulator_gain_curves
     );
-    // 12. Test LatencyEncoder
-    let latency_encoder = LatencyEncoder::new(12, (0.0, 1.0));
-    let serialized_latency = serde_json::to_string(&latency_encoder).unwrap();
-    let deserialized_latency: LatencyEncoder = serde_json::from_str(&serialized_latency).unwrap();
-    assert_eq!(latency_encoder, deserialized_latency);
+}
 
-    // 13. Test PhaseEncoder
-    let phase_encoder = PhaseEncoder::new(8, (0.0, 1.0));
-    let serialized_phase = serde_json::to_string(&phase_encoder).unwrap();
-    let deserialized_phase: PhaseEncoder = serde_json::from_str(&serialized_phase).unwrap();
-    assert_eq!(phase_encoder, deserialized_phase);
+#[test]
+fn test_directional_population_serde_round_trip() {
+    let directional_encoder = DirectionalPopulationEncoder::new(8, 0.35);
+    let serialized_directional = serde_json::to_string(&directional_encoder).unwrap();
+    let deserialized_directional: DirectionalPopulationEncoder =
+        serde_json::from_str(&serialized_directional).unwrap();
+    assert_eq!(directional_encoder, deserialized_directional);
 }
 
 #[test]
