@@ -162,7 +162,11 @@ Criterion measures **elapsed time over repeated calls**, including returning
 output destruction or reusable sink clear/refill. Construction, fixtures,
 explicit priming, and buffer allocation stay outside `b.iter`; state persists.
 Criterion defaults are unchanged. `benches/allocations.rs` instead counts
-**one warmed call**, with the matching fixture and priming. Constant-input
+**one warmed call**, with the matching fixture and priming, except for
+Temporal and Predictive's `first_encode_step` and `first_encode_step_into`.
+Those rows send one finite sample per channel to a fresh encoder, excluding
+construction and sink setup. Expect zero spikes during warm-up and zero
+allocations for history growth. Constant-input
 returning paths are warmed to steady state (six calls for Temporal); stochastic
 paths warm their thread-local RNG. New Derivative, Phase, and EmbeddingRate
 rows assert `spikes == size`. Counts are observations, not timing estimates.

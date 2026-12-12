@@ -63,8 +63,8 @@ struct AllocationStats {
     bytes: usize,
     /// Spikes the measured step emitted.
     ///
-    /// Reported so a row cannot claim "0 allocations" for a step that in fact
-    /// emitted nothing: a zero here means the measurement is vacuous, not good.
+    /// Zero is expected on cold history steps. It cannot establish allocation
+    /// behavior under active output.
     spikes: usize,
 }
 
@@ -186,10 +186,30 @@ fn report_delta_encoder() {
     }
 }
 
+// The first finite sample updates every history but cannot yet emit spikes.
+// Use independent instances so neither API pays for the other's first push.
+fn report_first_steps<E: Encoder>(name: &str, scale: usize, build: impl Fn() -> E) {
+    let input = constant_input(scale, 1.0);
+    let mut returning = build();
+    let stats = measure_encode(|| returning.encode_step(&input));
+    assert_eq!(stats.spikes, 0);
+    print_stats(name, "first_encode_step", "scale", scale, stats);
+
+    let mut streaming = build();
+    let mut buffer = Vec::with_capacity(scale);
+    let stats = measure_reused_step(0, &mut buffer, |sink| {
+        streaming.encode_step_into(&input, sink);
+    });
+    assert_eq!(stats.spikes, 0);
+    print_stats(name, "first_encode_step_into", "scale", scale, stats);
+}
+
 fn report_temporal_encoder() {
     for scale in SCALES {
-        let mut encoder =
-            TemporalEncoder::try_new(6, vec![0.2], scale).expect("valid TemporalEncoder");
+        let build =
+            || TemporalEncoder::try_new(6, vec![0.2], scale).expect("valid TemporalEncoder");
+        report_first_steps("TemporalEncoder", scale, build);
+        let mut encoder = build();
         let low = constant_input(scale, 0.0);
         let high = constant_input(scale, 1.0);
 
@@ -204,8 +224,11 @@ fn report_temporal_encoder() {
 
 fn report_predictive_encoder() {
     for scale in SCALES {
-        let mut encoder =
-            PredictiveEncoder::try_new(5, vec![(0.2, 1)], scale).expect("valid PredictiveEncoder");
+        let build = || {
+            PredictiveEncoder::try_new(5, vec![(0.2, 1)], scale).expect("valid PredictiveEncoder")
+        };
+        report_first_steps("PredictiveEncoder", scale, build);
+        let mut encoder = build();
         let low = constant_input(scale, 0.0);
         let high = constant_input(scale, 1.0);
 

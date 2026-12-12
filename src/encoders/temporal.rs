@@ -156,7 +156,10 @@ impl TemporalEncoder {
         let mut change_thresholds = change_thresholds;
         Self::sort_descending(&mut change_thresholds);
         Ok(Self {
-            history: vec![VecDeque::with_capacity(history_depth); num_channels],
+            // Cloning an empty deque would lose its reserved capacity.
+            history: (0..num_channels)
+                .map(|_| VecDeque::with_capacity(history_depth))
+                .collect(),
             history_depth,
             change_thresholds,
         })
@@ -456,6 +459,24 @@ fn validate_restored_history(
 mod tests {
     use super::*;
     use crate::ModulatedEncoder;
+
+    #[test]
+    fn history_is_reserved_per_channel_and_reused_after_reset() {
+        let mut encoder = TemporalEncoder::try_new(32, vec![0.2], 3).unwrap();
+        assert!(encoder.history.iter().all(|h| h.capacity() >= 32));
+
+        for _ in 0..33 {
+            encoder.encode_step(&[1.0, 2.0, 3.0]);
+        }
+        assert!(encoder.history.iter().all(|h| h.len() == 32));
+        encoder.reset();
+        assert!(
+            encoder
+                .history
+                .iter()
+                .all(|h| h.is_empty() && h.capacity() >= 32)
+        );
+    }
 
     #[test]
     fn test_temporal_encoder() {
