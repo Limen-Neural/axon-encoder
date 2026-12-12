@@ -185,12 +185,18 @@ reusable path allocations are reported without failing the benchmark. Document
 any unexpected allocations here and in README.md and open a separate issue;
 keep encoder implementation changes out of coverage work.
 
-The local Rust 1.98.1 run recorded **91 allocation rows**, including **36
+The historical Rust 1.98.1 run, before the cold-call rows were added, recorded
+**91 allocation rows**, including **36
 reusable rows** with zero allocations and zero bytes at every measured scale.
 All 27 Derivative, Phase, and EmbeddingRate rows emitted `size` spikes. No
 unexpected reusable path allocation was observed, so no allocation follow-up
 issue was needed. Delta and Temporal constant-input returning paths reported
 zero spikes; their counts do not describe active output.
+
+The current harness emits **103 allocation rows**, including **42 reusable
+rows**. The 12 added rows measure fresh Temporal and Predictive instances
+through both first-step APIs at three channel counts. Six use reusable sinks.
+Their expected zero spikes reflect history warm-up.
 
 ### Repeatable local regression comparison
 
