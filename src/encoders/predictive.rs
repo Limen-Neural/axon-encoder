@@ -178,7 +178,10 @@ impl PredictiveEncoder {
         // encode_with_threshold_scale maps channel index → u16 via try_from.
         crate::error::validate_channel_count(num_channels)?;
         Ok(Self {
-            history: vec![VecDeque::with_capacity(history_depth); num_channels],
+            // Cloning an empty deque would lose its reserved capacity.
+            history: (0..num_channels)
+                .map(|_| VecDeque::with_capacity(history_depth))
+                .collect(),
             thresholds: vec![0.0; num_channels],
             history_depth,
             deviation_thresholds,
@@ -547,6 +550,25 @@ fn validate_restored_values(
 mod tests {
     use super::*;
     use crate::ModulatedEncoder;
+
+    #[test]
+    fn history_is_reserved_per_channel_and_reused_after_reset() {
+        let mut encoder = PredictiveEncoder::try_new(32, vec![(0.2, 1)], 3).unwrap();
+        assert!(encoder.history.iter().all(|h| h.capacity() >= 32));
+
+        for _ in 0..33 {
+            encoder.encode_step(&[1.0, 2.0, 3.0]);
+        }
+        assert!(encoder.history.iter().all(|h| h.len() == 32));
+        encoder.reset();
+        assert!(
+            encoder
+                .history
+                .iter()
+                .all(|h| h.is_empty() && h.capacity() >= 32)
+        );
+        assert_eq!(encoder.thresholds, [0.0; 3]);
+    }
 
     #[test]
     fn test_predictive_encoder_rejects_small_history_depth() {

@@ -162,7 +162,11 @@ Criterion measures **elapsed time over repeated calls**, including returning
 output destruction or reusable sink clear/refill. Construction, fixtures,
 explicit priming, and buffer allocation stay outside `b.iter`; state persists.
 Criterion defaults are unchanged. `benches/allocations.rs` instead counts
-**one warmed call**, with the matching fixture and priming. Constant-input
+**one warmed call**, with the matching fixture and priming, except for
+Temporal and Predictive's `first_encode_step` and `first_encode_step_into`.
+Those rows send one finite sample per channel to a fresh encoder, excluding
+construction and sink setup. Expect zero spikes during warm-up and zero
+allocations for history growth. Constant-input
 returning paths are warmed to steady state (six calls for Temporal); stochastic
 paths warm their thread-local RNG. New Derivative, Phase, and EmbeddingRate
 rows assert `spikes == size`. Counts are observations, not timing estimates.
@@ -181,12 +185,18 @@ reusable path allocations are reported without failing the benchmark. Document
 any unexpected allocations here and in README.md and open a separate issue;
 keep encoder implementation changes out of coverage work.
 
-The local Rust 1.98.1 run recorded **91 allocation rows**, including **36
+The historical Rust 1.98.1 run, before the cold-call rows were added, recorded
+**91 allocation rows**, including **36
 reusable rows** with zero allocations and zero bytes at every measured scale.
 All 27 Derivative, Phase, and EmbeddingRate rows emitted `size` spikes. No
 unexpected reusable path allocation was observed, so no allocation follow-up
 issue was needed. Delta and Temporal constant-input returning paths reported
 zero spikes; their counts do not describe active output.
+
+The current harness emits **103 allocation rows**, including **42 reusable
+rows**. The 12 added rows measure fresh Temporal and Predictive instances
+through both first-step APIs at three channel counts. Six use reusable sinks.
+Their expected zero spikes reflect history warm-up.
 
 ### Repeatable local regression comparison
 

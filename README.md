@@ -187,9 +187,12 @@ and state advancement. Warm reusable path zero-allocation claims apply only to
 rows reporting zero in `cargo bench --bench allocations`, for the measured
 fixture and scale. See [measured coverage and local regression procedure](https://github.com/Limen-Neural/axon-encoder/blob/main/REVIEW.md#measured-encoder-coverage)
 for the matrix, warm-up details, and separate timing/allocation comparisons.
-The local Rust 1.98.1 allocation report for these fixtures recorded zero
+The historical Rust 1.98.1 allocation report, before the cold-call rows were
+added, recorded zero
 allocations and zero bytes for all 36 reusable rows, including the Delta
-modulated smoke rows; no reusable path exception was observed. Unexpected
+modulated smoke rows; no reusable path exception was observed. The current
+harness emits 103 rows, including 42 reusable rows, with fresh Temporal and
+Predictive first-step measurements included. Unexpected
 allocations should be documented here and in REVIEW.md with a separate issue.
 
 `Vec<SpikeEvent>` and
