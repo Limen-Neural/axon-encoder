@@ -2,7 +2,7 @@
 
 import argparse
 import json
-from pathlib import Path
+import sys
 
 
 def _unsigned_integer(value: object, field: str, bits: int) -> int:
@@ -23,6 +23,17 @@ def decode_tick_offset(source: str) -> int:
     return _unsigned_integer(value, "TickOffset", 64)
 
 
+def _collect_spike_event_fields(members: tuple[tuple[str, object], ...]) -> dict[str, object]:
+    event = {}
+    for field, value in members:
+        if field not in ("channel", "timestamp", "polarity"):
+            continue
+        if field in event:
+            raise ValueError(f"duplicate SpikeEvent field: {field}")
+        event[field] = value
+    return event
+
+
 def decode_spike_event(source: str) -> dict[str, int | bool]:
     """Read a SpikeEvent object, keeping its three required fields."""
     # Keep object members as pairs so duplicate fields survive decoding.
@@ -30,13 +41,7 @@ def decode_spike_event(source: str) -> dict[str, int | bool]:
     if not isinstance(members, tuple):
         raise ValueError("SpikeEvent must be a JSON object")
 
-    event = {}
-    for field, value in members:
-        if field in ("channel", "timestamp", "polarity"):
-            if field in event:
-                raise ValueError(f"duplicate SpikeEvent field: {field}")
-            event[field] = value
-
+    event = _collect_spike_event_fields(members)
     channel = _unsigned_integer(event.get("channel"), "channel", 16)
     timestamp = _unsigned_integer(event.get("timestamp"), "timestamp", 64)
     polarity = event.get("polarity")
@@ -46,19 +51,20 @@ def decode_spike_event(source: str) -> dict[str, int | bool]:
 
 
 def main() -> None:
-    parser = argparse.ArgumentParser(description=__doc__)
+    parser = argparse.ArgumentParser(
+        description=__doc__, epilog="Read UTF-8 JSON from standard input."
+    )
     parser.add_argument("kind", choices=("spike-event", "tick-offset"))
-    parser.add_argument("fixture", type=Path)
     args = parser.parse_args()
 
     try:
-        source = args.fixture.read_text(encoding="utf-8")
+        source = sys.stdin.buffer.read().decode("utf-8")
         if args.kind == "spike-event":
             value = decode_spike_event(source)
         else:
             value = decode_tick_offset(source)
     except (OSError, ValueError) as error:
-        parser.error(f"{args.fixture}: {error}")
+        parser.error(f"standard input: {error}")
 
     print(json.dumps(value))
 

@@ -1,4 +1,6 @@
 import json
+import subprocess
+import sys
 import unittest
 from pathlib import Path
 
@@ -27,6 +29,15 @@ class ReadSpikeFixturesTests(unittest.TestCase):
         tick = decode_tick_offset(source)
         self.assertIs(type(tick), int)
         self.assertEqual(tick, 9_007_199_254_740_993)
+
+    def test_cli_reads_fixture_from_standard_input(self):
+        result = subprocess.run(
+            [sys.executable, "examples/read_spike_fixtures.py", "tick-offset"],
+            input=(FIXTURES / "v0.5/tick_offset.json").read_bytes(),
+            capture_output=True,
+            check=True,
+        )
+        self.assertEqual(result.stdout.strip(), b"9007199254740993")
 
     def test_integer_bounds_and_large_event_timestamp(self):
         for tick in (0, 2**53 + 1, 2**64 - 1):

@@ -80,11 +80,11 @@ A standalone `TickOffset` is a bare JSON integer with the same bounds as
 preserving values above 2^53. Integer fields reject booleans, strings, and
 numbers written with a fractional part or an exponent.
 
-Run from the repository root.
+Run from the repository root. Redirect each fixture into the reader's standard input.
 
 ```bash
-python3 examples/read_spike_fixtures.py spike-event tests/fixtures/serde/v0.4/spike_event.json
-python3 examples/read_spike_fixtures.py tick-offset tests/fixtures/serde/v0.5/tick_offset.json
+python3 examples/read_spike_fixtures.py spike-event < tests/fixtures/serde/v0.4/spike_event.json
+python3 examples/read_spike_fixtures.py tick-offset < tests/fixtures/serde/v0.5/tick_offset.json
 python3 -B -m unittest discover -s tests -p test_read_spike_fixtures.py
 ```
 
