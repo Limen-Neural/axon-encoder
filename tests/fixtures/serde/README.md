@@ -62,6 +62,35 @@ The v0.5 inventory is `SpikeEvent`, `EncodedOutput`, `TickOffset`, `Timebase`,
 current serde API for removed `EncoderState`, `EncoderConfig`, or
 `EncodingMetadata`; the old output fixture captures metadata's removal.
 
+## Reading spike fixtures with Python
+
+The [standalone example](../../../examples/read_spike_fixtures.py) uses the
+Python 3.10+ standard library. A `SpikeEvent` is a JSON object with three
+required fields. Repeated required fields are rejected, and additional fields
+are ignored.
+
+| Field | JSON type | Accepted values |
+| --- | --- | --- |
+| `channel` | Integer | `0` through `65535` (`u16`) |
+| `timestamp` | Integer | `0` through `18446744073709551615` (`u64`), in ticks from the start of the emitting call |
+| `polarity` | Boolean | `true` for excitatory events and `false` for inhibitory events |
+
+A standalone `TickOffset` is a bare JSON integer with the same bounds as
+`timestamp`. Python's `json` decoder reads integer tokens directly as `int`,
+preserving values above 2^53. Integer fields reject booleans, strings, and
+numbers written with a fractional part or an exponent.
+
+Run from the repository root.
+
+```bash
+python3 examples/read_spike_fixtures.py spike-event tests/fixtures/serde/v0.4/spike_event.json
+python3 examples/read_spike_fixtures.py tick-offset tests/fixtures/serde/v0.5/tick_offset.json
+python3 -B -m unittest discover -s tests -p test_read_spike_fixtures.py
+```
+
+The first command prints `{"channel": 12, "timestamp": 42, "polarity": false}`.
+The second prints `9007199254740993`.
+
 ## Scope and maintenance
 
 **Stochastic encoders are config-only here.** Population and directional-population batch encoding,
