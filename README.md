@@ -7,6 +7,7 @@
 [![codecov](https://codecov.io/gh/Limen-Neural/axon-encoder/branch/main/graph/badge.svg)](https://codecov.io/gh/Limen-Neural/axon-encoder)
 [![Codacy code quality](https://img.shields.io/badge/code%20quality-Codacy-222f29?logo=codacy)](https://app.codacy.com/gh/Limen-Neural/axon-encoder/dashboard)
 [![Maintainability](https://qlty.sh/gh/Limen-Neural/projects/axon-encoder/maintainability.svg)](https://qlty.sh/gh/Limen-Neural/projects/axon-encoder)
+[![CodeFactor grade](https://www.codefactor.io/repository/github/limen-neural/axon-encoder/badge)](https://www.codefactor.io/repository/github/limen-neural/axon-encoder)
 
 **A flexible sensory encoding library for spiking neural networks (SNNs).**
 
